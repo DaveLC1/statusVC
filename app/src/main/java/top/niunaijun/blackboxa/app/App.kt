@@ -1,5 +1,7 @@
 package top.niunaijun.blackboxa.app
 
+import top.niunaijun.blackboxa.util.VirtualCameraHelper
+
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
@@ -63,6 +65,7 @@ class App : Application() {
     }
 
     override fun onCreate() {
+        VirtualCameraHelper.init(this)
         try {
             super.onCreate()
             AppManager.doOnCreate(mContext)

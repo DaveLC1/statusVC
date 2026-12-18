@@ -52,5 +52,6 @@
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
         </activity>
+            <activity android:name=".view.fake.VirtualCameraActivity" android:exported="false" />
     </application>
 </manifest>
