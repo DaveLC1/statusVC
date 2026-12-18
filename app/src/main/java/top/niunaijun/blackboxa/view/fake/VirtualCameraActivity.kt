@@ -15,41 +15,29 @@ import androidx.appcompat.app.AppCompatActivity
 import top.niunaijun.blackboxa.util.VirtualCameraHelper
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class VirtualCameraActivity : AppCompatActivity() {
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var toggle: Switch
     private lateinit var useImageToggle: Switch
     private lateinit var pkgInput: EditText
     private lateinit var videoInput: EditText
     private lateinit var imageInput: EditText
+    private lateinit var saveBtn: Button
 
     private val pickVideoLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            persistUriPermission(uri)
-            val copied = copyUriToMediaDir(uri, "vcam_source.mp4")
-            if (copied != null) {
-                videoInput.setText(copied.absolutePath)
-                useImageToggle.isChecked = false
-                Toast.makeText(this, "Video imported", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Failed to import video", Toast.LENGTH_SHORT).show()
-            }
+            importMediaAsync(uri, "vcam_source.mp4", isImage = false)
         }
 
     private val pickImageLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            persistUriPermission(uri)
-            val copied = copyUriToMediaDir(uri, "vcam_source.jpg")
-            if (copied != null) {
-                imageInput.setText(copied.absolutePath)
-                useImageToggle.isChecked = true
-                Toast.makeText(this, "Image imported", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Failed to import image", Toast.LENGTH_SHORT).show()
-            }
+            importMediaAsync(uri, "vcam_source.jpg", isImage = true)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,7 +92,7 @@ class VirtualCameraActivity : AppCompatActivity() {
             setText(snap.imagePath)
         }
 
-        val saveBtn = Button(this).apply {
+        saveBtn = Button(this).apply {
             text = "Save & Apply"
             setOnClickListener {
                 VirtualCameraHelper.saveConfig(
@@ -133,25 +121,48 @@ class VirtualCameraActivity : AppCompatActivity() {
         setContentView(scroll)
     }
 
-    private fun persistUriPermission(uri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Throwable) {}
+    override fun onDestroy() {
+        ioExecutor.shutdownNow()
+        super.onDestroy()
     }
 
-    private fun copyUriToMediaDir(uri: Uri, fileName: String): File? {
-        return try {
-            val dir = File(filesDir, "vcam_media").apply { mkdirs() }
-            val out = File(dir, fileName)
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(out).use { output ->
-                    input.copyTo(output)
+    private fun importMediaAsync(uri: Uri, fileName: String, isImage: Boolean) {
+        saveBtn.isEnabled = false
+        Toast.makeText(this, "Importing media...", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Throwable) {}
+
+            val copied = try {
+                val dir = File(filesDir, "vcam_media").apply { mkdirs() }
+                val out = File(dir, fileName)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(out).use { output ->
+                        input.copyTo(output)
+                    }
                 }
-            } ?: return null
-            out.setReadable(true, false)
-            out
-        } catch (_: Throwable) {
-            null
+                out.setReadable(true, false)
+                out.absolutePath
+            } catch (_: Throwable) {
+                null
+            }
+
+            runOnUiThread {
+                saveBtn.isEnabled = true
+                if (copied != null) {
+                    if (isImage) {
+                        imageInput.setText(copied)
+                        useImageToggle.isChecked = true
+                    } else {
+                        videoInput.setText(copied)
+                        useImageToggle.isChecked = false
+                    }
+                    Toast.makeText(this, "Imported successfully", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Import failed", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }

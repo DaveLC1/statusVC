@@ -16,24 +16,25 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SurfaceInjector {
     private static final String TAG = "BlackBoxVCamSurface";
     private static final Map<Integer, MediaPlayer> ACTIVE_PLAYERS = new ConcurrentHashMap<>();
+    private static final Map<Integer, Surface> TEXTURE_SURFACES = new ConcurrentHashMap<>();
 
     private SurfaceInjector() {}
 
     public static void attachToSurface(Context context, Surface surface, int width, int height) {
         if (context == null || surface == null || !surface.isValid()) return;
         int key = System.identityHashCode(surface);
-        releaseKey(key);
+        releasePlayer(key);
 
         VirtualCameraConfig.Snapshot cfg = VirtualCameraConfig.readSnapshot(context);
         if (!cfg.enabled) return;
 
         if (cfg.useImage) {
-            drawStaticImage(surface, cfg.imagePath);
+            drawStaticImage(surface, cfg.imagePath, width, height);
             return;
         }
 
         if (cfg.videoPath.isEmpty() || !new File(cfg.videoPath).exists()) {
-            drawStaticImage(surface, cfg.imagePath);
+            drawStaticImage(surface, cfg.imagePath, width, height);
             return;
         }
 
@@ -46,34 +47,59 @@ public final class SurfaceInjector {
             mp.setOnPreparedListener(MediaPlayer::start);
             mp.setOnErrorListener((player, what, extra) -> {
                 Log.e(TAG, "MediaPlayer error what=" + what + " extra=" + extra);
-                releaseKey(key);
+                releasePlayer(key);
                 return true;
             });
             mp.prepareAsync();
             ACTIVE_PLAYERS.put(key, mp);
-            Log.i(TAG, "Attached virtual video to Surface@" + key + ": " + cfg.videoPath);
+            Log.i(TAG, "Attached virtual video to Surface@" + key);
         } catch (Throwable t) {
             Log.e(TAG, "Failed attaching video to Surface", t);
-            drawStaticImage(surface, cfg.imagePath);
+            drawStaticImage(surface, cfg.imagePath, width, height);
         }
     }
 
     public static void attachToSurfaceTexture(Context context, SurfaceTexture texture, int width, int height) {
         if (texture == null) return;
+        int tKey = System.identityHashCode(texture);
         if (width > 0 && height > 0) {
             try {
                 texture.setDefaultBufferSize(width, height);
             } catch (Throwable ignored) {}
         }
-        Surface s = new Surface(texture);
-        attachToSurface(context, s, width, height);
+        Surface existing = TEXTURE_SURFACES.get(tKey);
+        if (existing == null || !existing.isValid()) {
+            if (existing != null) {
+                releasePlayer(System.identityHashCode(existing));
+                try {
+                    existing.release();
+                } catch (Throwable ignored) {}
+            }
+            existing = new Surface(texture);
+            TEXTURE_SURFACES.put(tKey, existing);
+        }
+        attachToSurface(context, existing, width, height);
     }
 
-    private static void drawStaticImage(Surface surface, String imgPath) {
+    private static void drawStaticImage(Surface surface, String imgPath, int reqW, int reqH) {
         if (imgPath == null || imgPath.isEmpty() || !new File(imgPath).exists()) return;
         try {
-            Bitmap bmp = BitmapFactory.decodeFile(imgPath);
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(imgPath, bounds);
+
+            int targetW = reqW > 0 ? reqW : 1280;
+            int targetH = reqH > 0 ? reqH : 720;
+            int sample = 1;
+            while ((bounds.outWidth / sample) > targetW * 2 || (bounds.outHeight / sample) > targetH * 2) {
+                sample *= 2;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeFile(imgPath, opts);
             if (bmp == null) return;
+
             Canvas canvas = surface.lockCanvas(null);
             if (canvas != null) {
                 Bitmap scaled = Bitmap.createScaledBitmap(bmp, canvas.getWidth(), canvas.getHeight(), true);
@@ -82,19 +108,12 @@ public final class SurfaceInjector {
                 if (scaled != bmp) scaled.recycle();
             }
             bmp.recycle();
-            Log.i(TAG, "Drew static virtual image to Surface: " + imgPath);
         } catch (Throwable t) {
             Log.e(TAG, "Failed drawing static image", t);
         }
     }
 
-    public static void releaseAll() {
-        for (Integer key : ACTIVE_PLAYERS.keySet()) {
-            releaseKey(key);
-        }
-    }
-
-    private static void releaseKey(int key) {
+    private static void releasePlayer(int key) {
         MediaPlayer mp = ACTIVE_PLAYERS.remove(key);
         if (mp != null) {
             try {
@@ -104,5 +123,17 @@ public final class SurfaceInjector {
                 mp.release();
             } catch (Throwable ignored) {}
         }
+    }
+
+    public static void releaseAll() {
+        for (Integer key : ACTIVE_PLAYERS.keySet()) {
+            releasePlayer(key);
+        }
+        for (Surface s : TEXTURE_SURFACES.values()) {
+            try {
+                s.release();
+            } catch (Throwable ignored) {}
+        }
+        TEXTURE_SURFACES.clear();
     }
 }

@@ -28,15 +28,9 @@ public final class CameraHookManager {
             return;
         }
 
-        boolean enabled = VirtualCameraConfig.isEnabled(sAppContext);
-        String target = VirtualCameraConfig.getTargetPackage(sAppContext);
-        String video = VirtualCameraConfig.getVideoPath(sAppContext);
-        String image = VirtualCameraConfig.getImagePath(sAppContext);
-        Log.i(TAG, "CameraHookManager init: enabled=" + enabled + " target=" + target + " video=" + video + " image=" + image);
-
-        if (!enabled) {
-            return;
-        }
+        VirtualCameraConfig.Snapshot snap = VirtualCameraConfig.readSnapshot(sAppContext);
+        Log.i(TAG, "CameraHookManager init: enabled=" + snap.enabled + " target=" + snap.targetPackage);
+        if (!snap.enabled) return;
 
         installArtMethodHooks();
     }
@@ -62,77 +56,51 @@ public final class CameraHookManager {
             Class<?> hookCls = Class.forName("top.niunaijun.jnihook.Hook");
             Method hookMethod = findHookMethod(hookCls);
             if (hookMethod == null) {
-                Log.w(TAG, "JniHook.Hook method signature not found; fallback surface hooks active");
+                for (Method m : hookCls.getDeclaredMethods()) {
+                    Log.w(TAG, "JniHook candidate: " + m.toString());
+                }
                 return;
             }
 
-            try {
-                Method target = CameraDevice.class.getDeclaredMethod(
-                        "createCaptureSession",
-                        List.class,
-                        CameraCaptureSession.StateCallback.class,
-                        android.os.Handler.class
-                );
-                Method callback = CameraHookManager.class.getDeclaredMethod(
-                        "afterCamera2CreateSession",
-                        Object.class,
-                        Object[].class
-                );
-                hookMethod.invoke(null, target, callback, true);
-                Log.i(TAG, "Installed Camera2 createCaptureSession hook");
-            } catch (Throwable t) {
-                Log.w(TAG, "Camera2 createCaptureSession hook skipped: " + t.getMessage());
-            }
+            hookMethodSafe(hookMethod, CameraDevice.class, "createCaptureSession",
+                    new Class<?>[]{List.class, CameraCaptureSession.StateCallback.class, android.os.Handler.class},
+                    "afterCamera2CreateSession");
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 try {
                     Class<?> cfgCls = Class.forName("android.hardware.camera2.params.SessionConfiguration");
-                    Method target = CameraDevice.class.getDeclaredMethod("createCaptureSession", cfgCls);
-                    Method callback = CameraHookManager.class.getDeclaredMethod(
-                            "afterCamera2SessionConfig",
-                            Object.class,
-                            Object[].class
-                    );
-                    hookMethod.invoke(null, target, callback, true);
-                    Log.i(TAG, "Installed Camera2 SessionConfiguration hook");
-                } catch (Throwable t) {
-                    Log.w(TAG, "Camera2 SessionConfiguration hook skipped: " + t.getMessage());
-                }
+                    hookMethodSafe(hookMethod, CameraDevice.class, "createCaptureSession",
+                            new Class<?>[]{cfgCls}, "afterCamera2SessionConfig");
+                } catch (Throwable ignored) {}
             }
 
-            try {
-                @SuppressWarnings("deprecation")
-                Class<?> cam1 = android.hardware.Camera.class;
-                Method target = cam1.getDeclaredMethod("setPreviewDisplay", SurfaceHolder.class);
-                Method callback = CameraHookManager.class.getDeclaredMethod(
-                        "afterCamera1PreviewDisplay",
-                        Object.class,
-                        Object[].class
-                );
-                hookMethod.invoke(null, target, callback, true);
-                Log.i(TAG, "Installed Camera1 setPreviewDisplay hook");
-            } catch (Throwable t) {
-                Log.w(TAG, "Camera1 setPreviewDisplay hook skipped: " + t.getMessage());
-            }
-
-            try {
-                @SuppressWarnings("deprecation")
-                Class<?> cam1 = android.hardware.Camera.class;
-                Method target = cam1.getDeclaredMethod("setPreviewTexture", SurfaceTexture.class);
-                Method callback = CameraHookManager.class.getDeclaredMethod(
-                        "afterCamera1PreviewTexture",
-                        Object.class,
-                        Object[].class
-                );
-                hookMethod.invoke(null, target, callback, true);
-                Log.i(TAG, "Installed Camera1 setPreviewTexture hook");
-            } catch (Throwable t) {
-                Log.w(TAG, "Camera1 setPreviewTexture hook skipped: " + t.getMessage());
-            }
-        } catch (ClassNotFoundException e) {
-            Log.w(TAG, "JniHook class not present in classpath");
+            @SuppressWarnings("deprecation")
+            Class<?> cam1 = android.hardware.Camera.class;
+            hookMethodSafe(hookMethod, cam1, "setPreviewDisplay",
+                    new Class<?>[]{SurfaceHolder.class}, "afterCamera1PreviewDisplay");
+            hookMethodSafe(hookMethod, cam1, "setPreviewTexture",
+                    new Class<?>[]{SurfaceTexture.class}, "afterCamera1PreviewTexture");
         } catch (Throwable t) {
             Log.e(TAG, "installArtMethodHooks failed", t);
+        }
+    }
+
+    private static void hookMethodSafe(
+            Method hookMethod,
+            Class<?> owner,
+            String name,
+            Class<?>[] params,
+            String callbackName
+    ) {
+        try {
+            Method target = owner.getDeclaredMethod(name, params);
+            Method callback = CameraHookManager.class.getDeclaredMethod(
+                    callbackName, Object.class, Object[].class
+            );
+            hookMethod.invoke(null, target, callback, true);
+            Log.i(TAG, "Hooked " + owner.getSimpleName() + "#" + name);
+        } catch (Throwable t) {
+            Log.w(TAG, "Hook skipped " + owner.getSimpleName() + "#" + name + ": " + t.getMessage());
         }
     }
 
@@ -147,8 +115,7 @@ public final class CameraHookManager {
 
     public static void afterCamera2CreateSession(Object receiver, Object[] args) {
         if (args == null || args.length == 0 || !(args[0] instanceof List<?>)) return;
-        List<?> outputs = (List<?>) args[0];
-        for (Object item : outputs) {
+        for (Object item : (List<?>) args[0]) {
             if (item instanceof Surface) {
                 onPreviewSurfaceReady((Surface) item, 1280, 720);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && item instanceof OutputConfiguration) {

@@ -3,12 +3,21 @@ package top.niunaijun.blackbox.fake.camera;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 
 public final class VirtualCameraConfig {
     private static final String PREFS_NAME = "blackbox_vcam_prefs";
+    private static final long CACHE_TTL_MS = 1500L;
+
+    private static final Object LOCK = new Object();
+    private static Snapshot sCachedSnapshot;
+    private static long sLastFetchMs = 0L;
+    private static boolean sObserverRegistered = false;
 
     private VirtualCameraConfig() {}
 
@@ -32,8 +41,40 @@ public final class VirtualCameraConfig {
         return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    private static void ensureObserver(Context app) {
+        if (sObserverRegistered) return;
+        try {
+            Uri uri = VirtualCameraProvider.contentUri(app);
+            ContentObserver obs = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    invalidateCache();
+                }
+            };
+            app.getContentResolver().registerContentObserver(uri, true, obs);
+            sObserverRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    public static void invalidateCache() {
+        synchronized (LOCK) {
+            sLastFetchMs = 0L;
+        }
+    }
+
     public static Snapshot readSnapshot(Context context) {
         Context app = context.getApplicationContext();
+        long now = System.currentTimeMillis();
+
+        synchronized (LOCK) {
+            if (sCachedSnapshot != null && (now - sLastFetchMs) < CACHE_TTL_MS) {
+                return sCachedSnapshot;
+            }
+        }
+
+        ensureObserver(app);
+
+        Snapshot loaded = null;
         try {
             Uri uri = VirtualCameraProvider.contentUri(app);
             ContentResolver resolver = app.getContentResolver();
@@ -44,20 +85,27 @@ public final class VirtualCameraConfig {
                     String target = c.getString(c.getColumnIndexOrThrow(VirtualCameraProvider.COL_TARGET_PKG));
                     String video = c.getString(c.getColumnIndexOrThrow(VirtualCameraProvider.COL_VIDEO_PATH));
                     String image = c.getString(c.getColumnIndexOrThrow(VirtualCameraProvider.COL_IMAGE_PATH));
-                    return new Snapshot(enabled, useImage, target, video, image);
+                    loaded = new Snapshot(enabled, useImage, target, video, image);
                 }
             }
-        } catch (Throwable ignored) {
-            // Fallback to local prefs if provider is not accessible in an isolated sandbox
+        } catch (Throwable ignored) {}
+
+        if (loaded == null) {
+            SharedPreferences p = localPrefs(app);
+            loaded = new Snapshot(
+                    p.getBoolean(VirtualCameraProvider.COL_ENABLED, false),
+                    p.getBoolean(VirtualCameraProvider.COL_USE_IMAGE, false),
+                    p.getString(VirtualCameraProvider.COL_TARGET_PKG, "*"),
+                    p.getString(VirtualCameraProvider.COL_VIDEO_PATH, ""),
+                    p.getString(VirtualCameraProvider.COL_IMAGE_PATH, "")
+            );
         }
-        SharedPreferences p = localPrefs(app);
-        return new Snapshot(
-                p.getBoolean(VirtualCameraProvider.COL_ENABLED, false),
-                p.getBoolean(VirtualCameraProvider.COL_USE_IMAGE, false),
-                p.getString(VirtualCameraProvider.COL_TARGET_PKG, "*"),
-                p.getString(VirtualCameraProvider.COL_VIDEO_PATH, ""),
-                p.getString(VirtualCameraProvider.COL_IMAGE_PATH, "")
-        );
+
+        synchronized (LOCK) {
+            sCachedSnapshot = loaded;
+            sLastFetchMs = now;
+        }
+        return loaded;
     }
 
     public static void writeConfig(
@@ -82,34 +130,18 @@ public final class VirtualCameraConfig {
         ed.apply();
 
         try {
+            Uri uri = VirtualCameraProvider.contentUri(app);
             Bundle b = new Bundle();
             b.putBoolean(VirtualCameraProvider.COL_ENABLED, enabled);
             b.putBoolean(VirtualCameraProvider.COL_USE_IMAGE, useImage);
             b.putString(VirtualCameraProvider.COL_TARGET_PKG, normTarget);
             b.putString(VirtualCameraProvider.COL_VIDEO_PATH, normVideo);
             b.putString(VirtualCameraProvider.COL_IMAGE_PATH, normImage);
-            app.getContentResolver().call(VirtualCameraProvider.contentUri(app), "set_config", null, b);
+            app.getContentResolver().call(uri, "set_config", null, b);
+            app.getContentResolver().notifyChange(uri, null);
         } catch (Throwable ignored) {}
-    }
 
-    public static boolean isEnabled(Context context) {
-        return readSnapshot(context).enabled;
-    }
-
-    public static boolean isUseImage(Context context) {
-        return readSnapshot(context).useImage;
-    }
-
-    public static String getTargetPackage(Context context) {
-        return readSnapshot(context).targetPackage;
-    }
-
-    public static String getVideoPath(Context context) {
-        return readSnapshot(context).videoPath;
-    }
-
-    public static String getImagePath(Context context) {
-        return readSnapshot(context).imagePath;
+        invalidateCache();
     }
 
     public static boolean shouldInterceptPackage(Context context, String packageName) {
