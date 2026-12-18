@@ -73,22 +73,22 @@ class VirtualCameraActivity : AppCompatActivity() {
         }
 
         val pickVideoBtn = Button(this).apply {
-            text = "Pick Video from Device"
+            text = "Pick Video File"
             setOnClickListener { pickVideoLauncher.launch(arrayOf("video/*")) }
         }
 
         videoInput = EditText(this).apply {
-            hint = "Video path"
+            hint = "Selected video path"
             setText(snap.videoPath)
         }
 
         val pickImageBtn = Button(this).apply {
-            text = "Pick Image from Device"
+            text = "Pick Image File"
             setOnClickListener { pickImageLauncher.launch(arrayOf("image/*")) }
         }
 
         imageInput = EditText(this).apply {
-            hint = "Image path"
+            hint = "Selected image path"
             setText(snap.imagePath)
         }
 
@@ -104,7 +104,7 @@ class VirtualCameraActivity : AppCompatActivity() {
                     imagePath = imageInput.text.toString()
                 )
                 VirtualCameraHelper.init(this@VirtualCameraActivity)
-                Toast.makeText(this@VirtualCameraActivity, "Saved & synced across processes", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@VirtualCameraActivity, "Saved & applied", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -128,20 +128,20 @@ class VirtualCameraActivity : AppCompatActivity() {
 
     private fun importMediaAsync(uri: Uri, fileName: String, isImage: Boolean) {
         saveBtn.isEnabled = false
-        Toast.makeText(this, "Importing media...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Importing file...", Toast.LENGTH_SHORT).show()
         ioExecutor.execute {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Throwable) {}
 
-            val copied = try {
+            val copiedPath = try {
                 val dir = File(filesDir, "vcam_media").apply { mkdirs() }
                 val out = File(dir, fileName)
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(out).use { output ->
                         input.copyTo(output)
                     }
-                }
+                } ?: throw IllegalStateException("Null input stream")
                 out.setReadable(true, false)
                 out.absolutePath
             } catch (_: Throwable) {
@@ -150,17 +150,17 @@ class VirtualCameraActivity : AppCompatActivity() {
 
             runOnUiThread {
                 saveBtn.isEnabled = true
-                if (copied != null) {
+                if (copiedPath != null) {
                     if (isImage) {
-                        imageInput.setText(copied)
+                        imageInput.setText(copiedPath)
                         useImageToggle.isChecked = true
                     } else {
-                        videoInput.setText(copied)
+                        videoInput.setText(copiedPath)
                         useImageToggle.isChecked = false
                     }
-                    Toast.makeText(this, "Imported successfully", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "File selected & imported", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this, "Import failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Failed to import file", Toast.LENGTH_SHORT).show()
                 }
             }
         }

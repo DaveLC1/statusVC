@@ -11,6 +11,11 @@
                 android:title="@string/gms_manager"
                 android:summary="@string/jump_gms"/>
 
+        <Preference
+                android:key="virtual_camera"
+                android:title="Virtual Camera"
+                android:summary="Select video or image for camera interception" />
+
 
 
         <SwitchPreferenceCompat
@@ -35,6 +40,11 @@
                 android:key="send_logs"
                 android:title="Send Logs"
                 android:summary="Upload debug logs to developer" />
+
+        <Preference
+                android:key="export_logcat"
+                android:title="Export Logcat"
+                android:summary="Save recent crash/VCam logs to Downloads" />
 
     </PreferenceCategory>
 

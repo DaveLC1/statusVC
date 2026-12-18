@@ -1,5 +1,9 @@
 package top.niunaijun.blackboxa.view.setting
 
+import android.content.Intent
+import android.os.Environment
+import java.io.File
+import java.util.concurrent.Executors
 import android.os.Bundle
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -7,6 +11,7 @@ import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.util.toast
+import top.niunaijun.blackboxa.view.fake.VirtualCameraActivity
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 
 class SettingFragment : PreferenceFragmentCompat() {
@@ -15,6 +20,7 @@ class SettingFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
         initGms()
+        initVirtualCamera()
 
         invalidHideState {
             val rootHidePreference: Preference = (findPreference("root_hide")!!)
@@ -45,6 +51,7 @@ class SettingFragment : PreferenceFragmentCompat() {
         }
 
         initSendLogs()
+        initExportLogcat()
     }
 
     private fun initGms() {
@@ -105,6 +112,45 @@ class SettingFragment : PreferenceFragmentCompat() {
                             }
                     )
             toast("Sending logs... (Check notifications for status)")
+            true
+        }
+    }
+
+    private fun initVirtualCamera() {
+        val vcamPref: Preference? = findPreference("virtual_camera")
+        vcamPref?.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), VirtualCameraActivity::class.java))
+            true
+        }
+    }
+
+    private fun initExportLogcat() {
+        val pref: Preference? = findPreference("export_logcat")
+        pref?.setOnPreferenceClickListener {
+            it.isEnabled = false
+            toast("Exporting logcat...")
+            Executors.newSingleThreadExecutor().execute {
+                val outFile = try {
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    dir.mkdirs()
+                    val f = File(dir, "blackbox_logcat.txt")
+                    val proc = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "1500"))
+                    val output = proc.inputStream.bufferedReader().use { it.readText() }
+                    proc.waitFor()
+                    f.writeText(output)
+                    f.absolutePath
+                } catch (t: Throwable) {
+                    "ERR: ${t.message}"
+                }
+                activity?.runOnUiThread {
+                    pref.isEnabled = true
+                    if (outFile.startsWith("ERR:")) {
+                        toast(outFile)
+                    } else {
+                        toast("Saved to $outFile")
+                    }
+                }
+            }
             true
         }
     }
