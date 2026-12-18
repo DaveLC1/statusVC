@@ -122,6 +122,7 @@ public class HookManager {
             addInjector(new RestrictionsManagerStub());
             addInjector(new IMediaSessionManagerProxy());
             addInjector(new IAudioServiceProxy());
+            addInjector(new ICameraServiceProxy());
             addInjector(new ISensorPrivacyManagerProxy());
             addInjector(new ContentResolverProxy());
             addInjector(new SystemLibraryProxy());

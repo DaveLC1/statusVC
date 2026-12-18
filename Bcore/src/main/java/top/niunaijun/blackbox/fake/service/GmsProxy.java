@@ -24,7 +24,7 @@ public class GmsProxy extends BinderInvocationStub {
     protected Object getWho() {
         IBinder binder = BRServiceManager.get().getService("gms");
         if (binder == null) {
-            Slog.e(TAG, "Failed to get gms service binder");
+            Slog.d(TAG, "gms system service binder not present on this device (expected)");
             return null;
         }
         try {
