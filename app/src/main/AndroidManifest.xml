@@ -53,5 +53,9 @@
             </intent-filter>
         </activity>
             <activity android:name=".view.fake.VirtualCameraActivity" android:exported="false" />
+            <provider
+            android:name="top.niunaijun.blackbox.fake.camera.VirtualCameraProvider"
+            android:authorities="${applicationId}.vcam.provider"
+            android:exported="false" />
     </application>
 </manifest>

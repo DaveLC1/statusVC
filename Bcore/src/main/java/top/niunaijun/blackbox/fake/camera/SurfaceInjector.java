@@ -24,20 +24,22 @@ public final class SurfaceInjector {
         int key = System.identityHashCode(surface);
         releaseKey(key);
 
-        if (VirtualCameraConfig.isUseImage(context)) {
-            drawStaticImage(context, surface, width, height);
+        VirtualCameraConfig.Snapshot cfg = VirtualCameraConfig.readSnapshot(context);
+        if (!cfg.enabled) return;
+
+        if (cfg.useImage) {
+            drawStaticImage(surface, cfg.imagePath);
             return;
         }
 
-        String videoPath = VirtualCameraConfig.getVideoPath(context);
-        if (videoPath == null || videoPath.isEmpty() || !new File(videoPath).exists()) {
-            drawStaticImage(context, surface, width, height);
+        if (cfg.videoPath.isEmpty() || !new File(cfg.videoPath).exists()) {
+            drawStaticImage(surface, cfg.imagePath);
             return;
         }
 
         try {
             MediaPlayer mp = new MediaPlayer();
-            mp.setDataSource(videoPath);
+            mp.setDataSource(cfg.videoPath);
             mp.setSurface(surface);
             mp.setLooping(true);
             mp.setVolume(0f, 0f);
@@ -49,10 +51,10 @@ public final class SurfaceInjector {
             });
             mp.prepareAsync();
             ACTIVE_PLAYERS.put(key, mp);
-            Log.i(TAG, "Attached virtual video to Surface@" + key + ": " + videoPath);
+            Log.i(TAG, "Attached virtual video to Surface@" + key + ": " + cfg.videoPath);
         } catch (Throwable t) {
             Log.e(TAG, "Failed attaching video to Surface", t);
-            drawStaticImage(context, surface, width, height);
+            drawStaticImage(surface, cfg.imagePath);
         }
     }
 
@@ -67,8 +69,7 @@ public final class SurfaceInjector {
         attachToSurface(context, s, width, height);
     }
 
-    private static void drawStaticImage(Context context, Surface surface, int width, int height) {
-        String imgPath = VirtualCameraConfig.getImagePath(context);
+    private static void drawStaticImage(Surface surface, String imgPath) {
         if (imgPath == null || imgPath.isEmpty() || !new File(imgPath).exists()) return;
         try {
             Bitmap bmp = BitmapFactory.decodeFile(imgPath);

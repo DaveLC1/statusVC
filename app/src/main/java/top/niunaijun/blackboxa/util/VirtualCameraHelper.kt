@@ -9,24 +9,17 @@ object VirtualCameraHelper {
         CameraHookManager.init(context)
     }
 
-    fun isEnabled(context: Context): Boolean = VirtualCameraConfig.isEnabled(context)
+    fun snapshot(context: Context): VirtualCameraConfig.Snapshot =
+        VirtualCameraConfig.readSnapshot(context)
 
-    fun setEnabled(context: Context, enabled: Boolean) = VirtualCameraConfig.setEnabled(context, enabled)
-
-    fun targetPackage(context: Context): String = VirtualCameraConfig.getTargetPackage(context)
-
-    fun setTargetPackage(context: Context, pkg: String?) = VirtualCameraConfig.setTargetPackage(context, pkg)
-
-    fun videoPath(context: Context): String = VirtualCameraConfig.getVideoPath(context)
-
-    fun imagePath(context: Context): String = VirtualCameraConfig.getImagePath(context)
-
-    fun isUseImage(context: Context): Boolean = VirtualCameraConfig.isUseImage(context)
-
-    fun setUseImage(context: Context, useImage: Boolean) = VirtualCameraConfig.setUseImage(context, useImage)
-
-    fun setMediaSources(context: Context, videoPath: String?, imagePath: String?) {
-        VirtualCameraConfig.setVideoPath(context, videoPath)
-        VirtualCameraConfig.setImagePath(context, imagePath)
+    fun saveConfig(
+        context: Context,
+        enabled: Boolean,
+        useImage: Boolean,
+        targetPackage: String?,
+        videoPath: String?,
+        imagePath: String?
+    ) {
+        VirtualCameraConfig.writeConfig(context, enabled, useImage, targetPackage, videoPath, imagePath)
     }
 }
