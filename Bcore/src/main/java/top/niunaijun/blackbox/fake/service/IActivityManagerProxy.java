@@ -589,6 +589,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[i] = null;
                 }
             }
+            if (args != null && args.length > 0 && args[args.length - 1] instanceof Integer) {
+                int userId = (Integer) args[args.length - 1];
+                if (userId < 0) {
+                    args[args.length - 1] = 0;
+                }
+            }
             return method.invoke(who, args);
         }
 
