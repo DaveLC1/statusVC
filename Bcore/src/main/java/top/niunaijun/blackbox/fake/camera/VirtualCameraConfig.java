@@ -38,6 +38,8 @@ public final class VirtualCameraConfig {
         return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    public static Snapshot readSnapshot(Context ctx) { return snapshot(ctx); }
+
     public static Snapshot snapshot(Context ctx) {
         if (ctx == null) return new Snapshot(false, false, "*", "", "");
         long now = System.currentTimeMillis();
