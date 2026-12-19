@@ -109,4 +109,8 @@ public final class VirtualCameraConfig {
         if ("top.niunaijun.blackbox".equals(pkg) && "*".equals(s.targetPackage)) return false;
         return "*".equals(s.targetPackage) || (pkg != null && pkg.equals(s.targetPackage));
     }
+
+    public static void writeConfig(Context ctx, boolean enabled, boolean useImage, String targetPkg, String videoPath, String imagePath) {
+        saveConfig(ctx, enabled, useImage, targetPkg, videoPath, imagePath);
+    }
 }
