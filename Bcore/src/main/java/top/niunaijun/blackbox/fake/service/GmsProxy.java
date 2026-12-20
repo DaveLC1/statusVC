@@ -118,8 +118,8 @@ public class GmsProxy extends BinderInvocationStub {
                 Slog.d(TAG, "GmsProxy: Handling getAccount call");
                 return method.invoke(who, args);
             } catch (Exception e) {
-                Slog.w(TAG, "GmsProxy: GetAccount error, returning null", e);
-                return null;
+                Slog.e(TAG, "GmsProxy: REAL ERROR in getAccount", e);
+                throw e;
             }
         }
     }
@@ -133,8 +133,8 @@ public class GmsProxy extends BinderInvocationStub {
                 Slog.d(TAG, "GmsProxy: Handling getToken call");
                 return method.invoke(who, args);
             } catch (Exception e) {
-                Slog.w(TAG, "GmsProxy: GetToken error, returning mock token", e);
-                return "mock_gms_token_" + System.currentTimeMillis();
+                Slog.e(TAG, "GmsProxy: REAL ERROR in getToken", e);
+                throw e;
             }
         }
     }
@@ -148,8 +148,8 @@ public class GmsProxy extends BinderInvocationStub {
                 Slog.d(TAG, "GmsProxy: Handling invalidateToken call");
                 return method.invoke(who, args);
             } catch (Exception e) {
-                Slog.w(TAG, "GmsProxy: InvalidateToken error, ignoring", e);
-                return null;
+                Slog.e(TAG, "GmsProxy: REAL ERROR in invalidateToken", e);
+                throw e;
             }
         }
     }
@@ -163,8 +163,8 @@ public class GmsProxy extends BinderInvocationStub {
                 Slog.d(TAG, "GmsProxy: Handling clearToken call");
                 return method.invoke(who, args);
             } catch (Exception e) {
-                Slog.w(TAG, "GmsProxy: ClearToken error, ignoring", e);
-                return null;
+                Slog.e(TAG, "GmsProxy: REAL ERROR in clearToken", e);
+                throw e;
             }
         }
     }
