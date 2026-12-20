@@ -7,10 +7,6 @@
             android:id="@+id/main_setting"
             android:title="@string/setting"
             app:showAsAction="never" />
-
-    <item
-        android:id="@+id/fake_location"
-        android:title="@string/fake_location"
         app:showAsAction="never" />
 
     <item
