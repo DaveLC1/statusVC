@@ -416,8 +416,11 @@ class MainActivity : LoadingActivity() {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/newblackboxa"))
                     startActivity(intent)
                 }
+            }
+            return true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error handling options item: ${e.message}")
+            return false
         }
     }
-}
-
 }
