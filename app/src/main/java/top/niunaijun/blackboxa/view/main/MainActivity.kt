@@ -419,3 +419,5 @@ class MainActivity : LoadingActivity() {
         }
     }
 }
+
+}
