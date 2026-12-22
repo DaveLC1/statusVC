@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.Signature;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
@@ -139,6 +140,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             }
             
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flags, BlackBoxCore.getUserId());
+            maybeSpoofGmsSignature(packageName, flags, packageInfo);
             if (packageInfo != null) {
                 
                 if (packageInfo.requestedPermissions != null && packageInfo.requestedPermissionsFlags != null) {
@@ -739,5 +741,32 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 throw e;
             }
         }
+    }
+
+    private static void maybeSpoofGmsSignature(String packageName, int flags, PackageInfo packageInfo) {
+        if (packageInfo == null || packageName == null) return;
+        if (!"com.google.android.gms".equals(packageName)
+                && !"com.google.android.gsf".equals(packageName)
+                && !"com.android.vending".equals(packageName)) {
+            return;
+        }
+        boolean wantSig = (flags & PackageManager.GET_SIGNATURES) != 0;
+        boolean wantSigningInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && (flags & PackageManager.GET_SIGNING_CERTIFICATES) != 0;
+        if (!wantSig && !wantSigningInfo) return;
+        try {
+            PackageManager hostPm = BlackBoxCore.getContext().getPackageManager();
+            int hostFlags = 0;
+            if (wantSig) hostFlags |= PackageManager.GET_SIGNATURES;
+            if (wantSigningInfo) hostFlags |= PackageManager.GET_SIGNING_CERTIFICATES;
+            PackageInfo hostInfo = hostPm.getPackageInfo(packageName, hostFlags);
+            if (hostInfo == null) return;
+            if (wantSig && hostInfo.signatures != null && hostInfo.signatures.length > 0) {
+                packageInfo.signatures = hostInfo.signatures;
+            }
+            if (wantSigningInfo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && hostInfo.signingInfo != null) {
+                packageInfo.signingInfo = hostInfo.signingInfo;
+            }
+        } catch (Throwable ignored) {}
     }
 }

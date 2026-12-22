@@ -63,7 +63,7 @@ public class GmsProxy extends BinderInvocationStub {
                 
                 if (args != null && args.length > 0) {
                     String callingPackage = (String) args[0];
-                    if ("com.google.android.gms".equals(callingPackage)) {
+                    if (false && "com.google.android.gms".equals(callingPackage)) {
                         
                         args[0] = BlackBoxCore.getHostPkg();
                         Slog.d(TAG, "GmsProxy: Fixed calling package from com.google.android.gms to " + BlackBoxCore.getHostPkg());
